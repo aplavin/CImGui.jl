@@ -1,0 +1,17 @@
+[deps]
+CImGui = "5d785b6c-b76f-510e-a07c-3070796c7e87"
+ColorTypes = "3da002f7-5984-5a60-b8a6-cbb66c0b333f"
+Emscripten_jll = "058ef644-67eb-5a29-90d9-5c2c0e87f70f"
+ImPlot = "e8efc688-5342-4ad4-b4ba-9025a731b363"
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+NodeJS_24_jll = "30a2228f-09fe-513d-9563-0d10bd40449a"
+PNGFiles = "f57f5aa1-a3ce-4bc8-8ab9-96f992907883"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+WasmCodegen = "5b0f1d7e-3c2a-4e8b-9a61-7d2f4c8e1a93"
+WasmPages = "09df5619-a00e-46c9-bdc3-b2cc90af018b"
+
+[sources]
+CImGui = {path = "../.."}
+Emscripten_jll = {path = "../../../Emscripten_jll"}
+WasmCodegen = {url = "https://github.com/aplavin/WasmCodegen.jl", rev = "c-libraries"}
+WasmPages = {url = "git@github.com:aplavin/WasmPages.jl.git", rev = "main"}

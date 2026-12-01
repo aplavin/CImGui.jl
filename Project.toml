@@ -16,10 +16,12 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 GLFW = "f7f18e0c-5ee9-5ccd-a5bf-e8befd85ed98"
 GLMakie = "e9467ef8-e4e7-5192-8a1a-b1aee30e663a"
 ModernGL = "66fc600b-dfda-50eb-8b99-91cfa97b1301"
+WasmPages = "09df5619-a00e-46c9-bdc3-b2cc90af018b"
 
 [extensions]
 GlfwOpenGLBackend = ["GLFW", "ModernGL"]
 MakieIntegration = ["GLFW", "ModernGL", "GLMakie"]
+CImGuiWasmPagesExt = "WasmPages"
 
 [compat]
 CEnum = "0.5, 1"
@@ -32,4 +34,5 @@ ModernGL = "1"
 PrecompileTools = "1.2.1"
 Printf = "1"
 Statistics = "1"
+WasmPages = "0.1"
 julia = "1.10"
