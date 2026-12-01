@@ -39,6 +39,10 @@ const DRIVER = JSPart(file = joinpath(@__DIR__, "cimgui.mjs"), suspending = true
                                      "cimgui_is_apple", "cimgui_wait_frame"])
 
 function CImGui.web_part(::Type{A}; clear_color::NTuple{4, Real} = (0, 0, 0, 1), exports = Pair[]) where {A}
+    # (its type, `Type{A}`, is then a singleton: the entry points' argument without a value, which JavaScript does not
+    # pass)
+    isconcretetype(A) || throw(ArgumentError(string("web_part: the app type must be a concrete type, as `struct MyApp ",
+                                                    "end` or `MyApp{P}` with all its parameters, not ", A)))
     Part(entries = [Entry(cimgui_main, (Type{A}, Val{map(Float32, clear_color)}); name = "cimgui_main");
                     [state_entry(A, f, argtypes) for (f, argtypes) in exports]],
          # (exports: checked in the program's world, where the app's `init` is compiled)

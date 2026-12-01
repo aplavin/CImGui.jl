@@ -16,6 +16,8 @@ using .TestApp: App
 scenario(script, root, args...) =
     JSON.parse(read(`$(NodeJS_24_jll.node()) $(joinpath(@__DIR__, script)) $(WasmPages.BROWSER_HARNESS) $root $args`, String))
 
+struct ParametricApp{P, Q} end
+
 @testset "extension" begin
     @test EXT isa Module
     part = CImGui.web_part(App; exports = TestApp.EXPORTS)
@@ -25,6 +27,10 @@ scenario(script, root, args...) =
     @test only(part.js).suspending
     @test WasmPages.recipe_source(CImGui.lib.CImGuiPack_jll) ==
           (; commit = "a276422917d8b6eb5f6619d0738848d6846413e1", path = "C/CImGuiPack")
+    # the app type is concrete (a type of parameters given all of them)
+    @test_throws "the app type must be a concrete type" CImGui.web_part(ParametricApp)
+    @test_throws "the app type must be a concrete type" CImGui.web_part(ParametricApp{1})
+    @test only(CImGui.web_part(ParametricApp{1, 2}).entries).argtypes == (Type{ParametricApp{1, 2}}, Val{(0f0, 0f0, 0f0, 1f0)})
     # an export is a function without captured values
     let n = 1
         @test_throws ArgumentError CImGui.web_part(App; exports = [(s -> s.clicks + n) => ()])
