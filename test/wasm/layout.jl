@@ -93,14 +93,14 @@ end
 
 has_accessor(T) = any(m -> m.sig == Tuple{typeof(getproperty), Ptr{T}, Symbol}, methods(getproperty, (Ptr{T}, Symbol)))
 
-"The bindings' layout of field `f` of `T`: `(offset,)`, `(first bit, width)` of a bit-field, or nothing if unknown."
+"""
+The bindings' layout of field `f` of `T`: `(offset,)`, `(first bit, width)` of a bit-field; by its accessors where `T`
+has them, else by its fields (nothing if it has no field `f`).
+"""
 function binding_field(T, f::Symbol)
-    if has_accessor(T)
-        r = try getproperty(Ptr{T}(C_NULL), f) catch; nothing end
-        r isa Ptr && return (Int(r),)
-        r isa Tuple{Ptr, Integer, Integer} && return (8 * Int(r[1]) + r[2], Int(r[3]))
-    end
-    hasfield(T, f) ? (Int(fieldoffset(T, Base.fieldindex(T, f))),) : nothing
+    has_accessor(T) || return hasfield(T, f) ? (Int(fieldoffset(T, Base.fieldindex(T, f))),) : nothing
+    r = getproperty(Ptr{T}(C_NULL), f)
+    r isa Ptr ? (Int(r),) : (8 * Int(r[1]) + r[2], Int(r[3]))
 end
 
 @testset "struct layouts: bindings vs wasm64" begin
