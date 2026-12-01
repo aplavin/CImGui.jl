@@ -279,6 +279,8 @@ end
 
 @compile_workload begin
     ctx = ig.CreateContext()
+    # no settings file: precompiling must not write imgui.ini into the working directory
+    ig.GetIO().IniFilename = C_NULL
     ig.set_backend(:GlfwOpenGL3)
     ig.render(ctx; window_title="CImGui precompile workload") do
         ig.Begin("Foo")

@@ -347,3 +347,14 @@ include(joinpath(@__DIR__, "../examples/makie_demo.jl"))
     makie_demo(; engine)
     te.DestroyContext(engine)
 end
+
+@testset "Precompiling writes no imgui.ini" begin
+    # each extension's precompile workload (a context rendered in a window), in a process working in an empty directory
+    for (ext, deps) in ((:GlfwOpenGLBackend, "GLFW, ModernGL"), (:MakieIntegration, "GLFW, ModernGL, GLMakie"))
+        dir = mktempdir()
+        id = Base.PkgId(Base.get_extension(ig, ext))
+        code = "import CImGui, $deps; Base.compilecache(Base.PkgId($(repr(id.uuid)), $(repr(id.name))))"
+        @test success(setenv(`$(Base.julia_cmd()) --project=$(Base.active_project()) -e $code`; dir))
+        @test isempty(readdir(dir))
+    end
+end

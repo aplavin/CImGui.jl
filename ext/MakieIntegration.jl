@@ -295,6 +295,8 @@ end
     @compile_workload begin
         ig.set_backend(:GlfwOpenGL3)
         ctx = ig.CreateContext()
+        # no settings file: precompiling must not write imgui.ini into the working directory
+        ig.GetIO().IniFilename = C_NULL
 
         # Note that we explicitly pass `on_exit=destroy_context` since
         # __init__() doesn't run during precompilation.
