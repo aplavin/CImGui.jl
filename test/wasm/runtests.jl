@@ -1,34 +1,34 @@
 # The WasmPages extension: CImGui apps compiled to WebAssembly (`julia --project=test/wasm test/wasm/runtests.jl`). Builds
-# with Emscripten_jll (a checkout next to CImGui's: `[sources]`); the browser test needs Chromium (env CHROME, else
+# with Emscripten_jll (a checkout next to CImGui's: `[sources]`); the browser tests need Chromium (env CHROME, else
 # `chromium` on PATH).
 using Test
-import CImGui, ImPlot, JSON, NodeJS_24_jll, PNGFiles, WasmPages
+import CImGui, Isolates, ImPlot, JSON, NodeJS_24_jll, PNGFiles, WasmPages
 using ColorTypes: red, green, blue
 using WasmCodegen: Entry
 using WasmPages: WasmModule, Part
 
 const EXT = Base.get_extension(CImGui, :CImGuiWasmPagesExt)
 include("TestApp.jl")
+include("CounterApp.jl")
 using .TestApp: App
 
-# apps whose page cannot be made: `init` not inferred to a concrete type, no `init`
-struct Unstable end
-CImGui.init(::Type{Unstable}) = rand(Bool) ? 1 : 1.0
-struct NoInit end
+"Run the browser scenario `script` (in this directory) on the page built in `root`: its JSON."
+scenario(script, root, args...) =
+    JSON.parse(read(`$(NodeJS_24_jll.node()) $(joinpath(@__DIR__, script)) $(WasmPages.BROWSER_HARNESS) $root $args`, String))
 
 @testset "extension" begin
     @test EXT isa Module
-    part = CImGui.web_part(App)
-    @test [e.name for e in part.entries] == ["cimgui_init", "cimgui_frame"]
+    part = CImGui.web_part(App; exports = TestApp.EXPORTS)
+    @test [e.name for e in part.entries] == ["cimgui_main", "test_clicks", "test_text", "test_scroll", "test_point", "test_plot"]
     @test only(part.c_libraries).jll === CImGui.lib.CImGuiPack_jll
     @test basename(only(part.js).file) == "cimgui.mjs"
-    @test EXT.page(App).state isa Base.RefValue{TestApp.State}
-    @test EXT.page(App).clear_color == (0, 0, 0, 1)
-    @test EXT.page(App).state === EXT.page(App).state
+    @test only(part.js).suspending
     @test WasmPages.recipe_source(CImGui.lib.CImGuiPack_jll) ==
           (; commit = "a276422917d8b6eb5f6619d0738848d6846413e1", path = "C/CImGuiPack")
-    @test_throws ArgumentError CImGui.web_part(Unstable)
-    @test_throws ArgumentError CImGui.web_part(NoInit)
+    # an export is a function without captured values
+    let n = 1
+        @test_throws ArgumentError CImGui.web_part(App; exports = [(s -> s.clicks + n) => ()])
+    end
 end
 
 const PREFIX = WasmPages.c_library_prefix(EXT.cimguipack())
@@ -37,17 +37,15 @@ include("symbols.jl")
 
 @testset "app in Chromium" begin
     out = mktempdir()
-    exports = Part(entries = [Entry(TestApp.test_clicks, ()), Entry(TestApp.test_text, (Int32,)),
-                              Entry(TestApp.test_scroll, ()), Entry(TestApp.test_point, (Int32, Int32)),
-                              Entry(TestApp.test_plot, (Int32,)), Entry(TestApp.test_display, (Int32,))])
-    WasmPages.build(out, WasmModule("main", CImGui.web_part(App; clear_color = (0.2, 0.3, 0.4, 1)), exports);
+    WasmPages.build(out, WasmModule("main", CImGui.web_part(App; clear_color = (0.2, 0.3, 0.4, 1), exports = TestApp.EXPORTS),
+                                     Part(entries = [Entry(TestApp.test_display, (Int32,))]));
                     title = "CImGui test")
     @test sort(readdir(out)) == ["cimgui.mjs", "index.html", "julia.mjs", "main.c.mjs", "main.c.wasm", "main.json",
                                  "main.wasm", "wasm_pages.mjs"]
+    @test JSON.parse(read(joinpath(out, "main.json"), String))["jspi"] === true
 
     screenshot = joinpath(mktempdir(), "page.png")
-    (; value, logs) = JSON.parse(read(`$(NodeJS_24_jll.node()) $(joinpath(@__DIR__, "scenario.mjs"))
-                                       $(WasmPages.BROWSER_HARNESS) $out $screenshot`, String))
+    (; value, logs) = scenario("scenario.mjs", out, screenshot)
     @test value.ready === true
     @test value.error === nothing
     @test value.frames[2] >= value.frames[1] + 10
@@ -68,4 +66,17 @@ include("symbols.jl")
     @test count(magenta) == count(magenta[y0+1:y1, x0+1:x1])
     background = img[650, 900]
     @test all(isapprox.(float.((red(background), green(background), blue(background))), (0.2, 0.3, 0.4); atol = 1 / 255))
+end
+
+@testset "app connected to an Isolates service, in Chromium" begin
+    out = mktempdir()
+    WasmPages.build(out, WasmModule("main", CImGui.web_part(CounterApp.App; exports = CounterApp.EXPORTS),
+                                     Isolates.web_page_part()),
+                    Isolates.web_worker(CounterApp.COUNTER); title = "Counter")
+    (; value, logs) = scenario("counter.mjs", out)
+    @test (value.ready, value.error) == (true, nothing)
+    # 100 × 2 from frames, then 3 clicks × 1
+    @test value.reached == [true, true]
+    @test (value.total, value.clicks) == (203, 3)
+    @test isempty(filter(l -> startswith(l, "[error]") || startswith(l, "[exception]"), logs))
 end

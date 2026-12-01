@@ -80,6 +80,36 @@ function swap_interval(vsync::Union{Bool, Symbol})
     end
 end
 
+# The windows of a frame: the user's `ui()` and the test engine's; the window closes when `ui()` returns
+# `:imgui_exit_loop` or the engine's tests completed.
+function frame_ui(ui, window, hotloading, engine)
+    result = if hotloading
+        @invokelatest ui()
+    else
+        ui()
+    end
+
+    if !isnothing(engine) && engine.show_test_window
+        ig._show_test_window(engine)
+    end
+
+    tests_completed = (!isnothing(engine)
+                       && engine.exit_on_completion
+                       && !ig._test_engine_is_running(engine))
+    if result === :imgui_exit_loop || tests_completed
+        GLFW.SetWindowShouldClose(window, true)
+    end
+    result
+end
+
+function clear_framebuffer(window, clear_color)
+    GLFW.MakeContextCurrent(window)
+    display_w, display_h = GLFW.GetFramebufferSize(window)
+    GL.glViewport(0, 0, display_w, display_h)
+    GL.glClearColor((clear_color isa Ref ? clear_color[] : clear_color)...)
+    GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+end
+
 function renderloop(ui, ctx::Ptr{lib.ImGuiContext}, ::Val{:GlfwOpenGL3};
                     hotloading=true,
                     on_exit=Returns(nothing),
@@ -156,38 +186,8 @@ function renderloop(ui, ctx::Ptr{lib.ImGuiContext}, ::Val{:GlfwOpenGL3};
                 end
             end
 
-            # Start the Dear ImGui frame
-            lib.ImGui_ImplOpenGL3_NewFrame()
-            lib.ImGui_ImplGlfw_NewFrame()
-            ig.NewFrame()
-
-            result = if hotloading
-                @invokelatest ui()
-            else
-                ui()
-            end
-
-            if !isnothing(engine) && engine.show_test_window
-                ig._show_test_window(engine)
-            end
-
-            tests_completed = (!isnothing(engine)
-                               && engine.exit_on_completion
-                               && !ig._test_engine_is_running(engine))
-            if result === :imgui_exit_loop || tests_completed
-                GLFW.SetWindowShouldClose(window, true)
-            end
-
-            # Rendering
-            ig.Render()
-            GLFW.MakeContextCurrent(window)
-
-            display_w, display_h = GLFW.GetFramebufferSize(window)
-
-            GL.glViewport(0, 0, display_w, display_h)
-            GL.glClearColor((clear_color isa Ref ? clear_color[] : clear_color)...)
-            GL.glClear(GL.GL_COLOR_BUFFER_BIT)
-            lib.ImGui_ImplOpenGL3_RenderDrawData(Ptr{Cint}(ig.GetDrawData()))
+            ig.render_frame(() -> frame_ui(ui, window, hotloading, engine),
+                            () -> clear_framebuffer(window, clear_color))
 
             GLFW.MakeContextCurrent(window)
 

@@ -61,17 +61,18 @@ function ig.ui!(::Type{App}, s::State)
     nothing
 end
 
-## exports of the test page
+## exports of the test page: reading the app's state (`web_part`'s `exports`), and ImGui's display size
 
-const EXT = something(Base.get_extension(ig, :CImGuiWasmPagesExt))
-state() = EXT.page(App).state[]
-test_clicks() = state().clicks
+test_clicks(s::State) = s.clicks
 "Byte `i` of the text input's buffer."
-test_text(i::Int32) = Int32(state().text[i])
-test_scroll() = state().scroll
+test_text(s::State, i::Int32) = Int32(s.text[i])
+test_scroll(s::State) = s.scroll
 "Coordinate `i` of the centre of item `k`: the button, the text input, the child window."
-test_point(k::Int32, i::Int32) = (p = state().points[k]; i == 1 ? p.x : p.y)
-test_plot(i::Int32) = state().plot[i]
+test_point(s::State, k::Int32, i::Int32) = (p = s.points[k]; i == 1 ? p.x : p.y)
+test_plot(s::State, i::Int32) = s.plot[i]
+const EXPORTS = [test_clicks => (), test_text => (Int32,), test_scroll => (), test_point => (Int32, Int32),
+                 test_plot => (Int32,)]
+
 "Coordinate `i` of ImGui's display size."
 test_display(i::Int32) = (d = unsafe_load(ig.GetIO().DisplaySize); i == 1 ? d.x : d.y)
 

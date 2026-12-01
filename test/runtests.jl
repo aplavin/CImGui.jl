@@ -85,16 +85,22 @@ end
     ig.DestroyContext(ctx)
 end
 
-# an app counting its frames, which ends after three
+# an app counting its frames, which ends after `n`
 struct CountingApp end
-const COUNTED_FRAMES = Ref(0)
-ig.init(::Type{CountingApp}) = (ig.CreateContext(); COUNTED_FRAMES[] = 0; COUNTED_FRAMES)
-ig.ui!(::Type{CountingApp}, frames) = (frames[] += 1) >= 3 ? :imgui_exit_loop : nothing
+mutable struct Counted
+    const n::Int
+    frames::Int
+end
+ig.init(::Type{CountingApp}, n) = (ig.CreateContext(); Counted(n, 0))
+ig.ui!(::Type{CountingApp}, c::Counted) = (c.frames += 1) >= c.n ? :imgui_exit_loop : nothing
 
 @testset "run" begin
-    ig.run(CountingApp; window_title = "run")
-    @test COUNTED_FRAMES[] == 3
-    @test_throws ArgumentError ig.run(CountingApp; backend = :bogus)
+    c = ig.run(CountingApp, 3; window_title = "run")
+    @test c isa Counted
+    @test (c.n, c.frames) == (3, 3)
+    @test ig.run(CountingApp, 5; window_title = "run").frames == 5
+    @test_throws ArgumentError ig.run(CountingApp, 3; backend = :bogus)
+    @test_throws ArgumentError ig.run(CountingApp, 3; wait = false)
 end
 
 @testset "fps_limit" begin

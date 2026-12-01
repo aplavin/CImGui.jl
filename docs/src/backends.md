@@ -18,11 +18,17 @@ render
 
 ## Apps
 An app is a type `A` with methods of [`init`](@ref) and [`ui!`](@ref). [`run`](@ref) runs it natively; with
-WasmPages.jl loaded, [`web_part`](@ref) makes it a part of a web page compiled to WebAssembly.
+WasmPages.jl loaded, [`web_part`](@ref) makes it a part of a web page compiled to WebAssembly, where the same loop runs,
+suspended until each animation frame (it needs a browser with WebAssembly JavaScript Promise Integration: Chrome 137,
+Firefox 153, Safari 27 or later). Both draw each frame with [`render_frame`](@ref).
+
+Tests and the page's own code read an app's state in the browser through `web_part`'s `exports`: functions of the
+state, each exported by its name.
 
 ```@docs
 init
 ui!
 run
 web_part
+render_frame
 ```
