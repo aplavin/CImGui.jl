@@ -4,6 +4,7 @@
 using Test
 import CImGui, Isolates, ImPlot, JSON, NodeJS_24_jll, PNGFiles, WasmPages
 using ColorTypes: red, green, blue
+import WasmCodegen
 using WasmCodegen: Entry
 using WasmPages: WasmModule, Part
 
@@ -46,8 +47,8 @@ include("symbols.jl")
     WasmPages.build(out, WasmModule("main", CImGui.web_part(App; clear_color = (0.2, 0.3, 0.4, 1), exports = TestApp.EXPORTS),
                                      Part(entries = [Entry(TestApp.test_display, (Int32,))]));
                     title = "CImGui test")
-    @test sort(readdir(out)) == ["cimgui.mjs", "index.html", "julia.mjs", "main.c.mjs", "main.c.wasm", "main.json",
-                                 "main.wasm", "wasm_pages.mjs", "wasm_pages_worker.mjs"]
+    @test sort(readdir(out)) == [".wasm-pages-build", "cimgui.mjs", "index.html", "julia.mjs", "main.c.mjs", "main.c.wasm",
+                                 "main.json", "main.wasm", "wasm_pages.mjs", "wasm_pages_worker.mjs"]
     @test JSON.parse(read(joinpath(out, "main.json"), String))["jspi"] === true
 
     screenshot = joinpath(mktempdir(), "page.png")
@@ -97,8 +98,14 @@ end
 
 @testset "app whose ui! ends its loop, in Chromium" begin
     out = mktempdir()
-    WasmPages.build(out, WasmModule("main", CImGui.web_part(StoppingApp.App; exports = [StoppingApp.frames => ()]));
+    # (function names kept: wasm-opt -g)
+    WasmPages.build(out, WasmModule("main", CImGui.web_part(StoppingApp.App; exports = [StoppingApp.frames => ()]),
+                                    Part(config = (; optimize = `-O3 -g`)));
                     title = "Stopping")
+    # each frame a function of its own, which the loop calls
+    text = read(`$(WasmCodegen.Binaryen_jll.wasmdis()) $(joinpath(out, "main.wasm"))`, String)
+    @test occursin(r"\(func \$frame_\d+ ", text)
+    @test occursin(r"\(call \$frame_\d+\n", text)
     (; value, logs) = scenario("check.mjs", out, """await new Promise((r) => { const f = () => wasmPages.error ? r(0) :
         setTimeout(f, 20); f(); }), { error: wasmPages.error, frames: await wasmPages.modules.main.exports.frames() }""")
     # its state after the loop ended

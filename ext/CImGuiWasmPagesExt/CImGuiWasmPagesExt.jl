@@ -114,15 +114,8 @@ function cimgui_main(::Type{A}, ::Val{clear_color}) where {A, clear_color}
     ccall((:ImGui_ImplOpenGL3_SetRestoreState, lib.libcimgui), Cvoid, (Bool,), false)
     while true
         ccall((:cimgui_wait_frame, WEB_C), Cvoid, ())   # suspends until the next animation frame
-        ccall((:glfwPollEvents, WEB_C), Cvoid, ())
-        # the window follows the canvas' container
-        new_size = container_size()
-        if new_size != size
-            ccall((:glfwSetWindowSize, WEB_C), Cvoid, (Ptr{lib.GLFWwindow}, Cint, Cint), window, new_size[1], new_size[2])
-            size = new_size
-        end
-        CImGui.render_frame(() -> CImGui.ui!(A, state), () -> clear_framebuffer(window, clear_color)) === :imgui_exit_loop &&
-            break
+        size, result = frame(A, state, window, size, clear_color)
+        result === :imgui_exit_loop && break
     end
     lib.ImGui_ImplOpenGL3_Shutdown()
     lib.ImGui_ImplGlfw_Shutdown()
@@ -130,6 +123,21 @@ function cimgui_main(::Type{A}, ::Val{clear_color}) where {A, clear_color}
     CImGui.DestroyContext(CImGui.GetCurrentContext())
     ccall((:glfwDestroyWindow, WEB_C), Cvoid, (Ptr{lib.GLFWwindow},), window)
     nothing
+end
+
+"""
+One frame of `cimgui_main`'s loop: GLFW's events, the window following the canvas' container (`size`: the window's
+size), then `render_frame`; returns the window's size and what `ui!` returned. A function of its own, returning every
+frame: a WebAssembly engine runs a call in the code it had when called (no on-stack replacement), so the work of the
+loop, which runs as long as the page, gets optimized code only in calls of its own.
+"""
+@noinline function frame(::Type{A}, state, window::Ptr{lib.GLFWwindow}, size::NTuple{2, Cint},
+                         clear_color::NTuple{4, Float32}) where {A}
+    ccall((:glfwPollEvents, WEB_C), Cvoid, ())
+    new_size = container_size()
+    new_size == size ||
+        ccall((:glfwSetWindowSize, WEB_C), Cvoid, (Ptr{lib.GLFWwindow}, Cint, Cint), window, new_size[1], new_size[2])
+    new_size, CImGui.render_frame(() -> CImGui.ui!(A, state), () -> clear_framebuffer(window, clear_color))
 end
 
 "`s` as a C string in C memory (`Libc.malloc`), for the caller to free."
