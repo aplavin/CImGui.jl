@@ -276,6 +276,8 @@ function destroy_image_texture(args...; kwargs...)
     _destroy_image_texture(Val(_backend), args...; kwargs...)
 end
 
+include("app.jl")
+
 ## Test engine
 
 # These are implemented by ImGuiTestEngine.jl
@@ -290,6 +292,10 @@ function __init__()
         if exc.f === _render
             if isempty(methods(exc.f))
                 print(io, "\nrender() cannot be called yet. You must load the packages for supported backends, e.g. `import ModernGL, GLFW` for the GLFW/OpenGL3 backend.")
+            end
+        elseif exc.f === web_part
+            if isempty(methods(exc.f))
+                print(io, "\nweb_part() cannot be called yet, you must load WasmPages with e.g. `import WasmPages`.")
             end
         elseif exc.f === MakieFigure
             if isempty(methods(exc.f))

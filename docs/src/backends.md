@@ -15,3 +15,14 @@ should invest time to make these packages work.
 set_backend
 render
 ```
+
+## Apps
+An app is a type `A` with methods of [`init`](@ref) and [`ui!`](@ref). [`run`](@ref) runs it natively; with
+WasmPages.jl loaded, [`web_part`](@ref) makes it a part of a web page compiled to WebAssembly.
+
+```@docs
+init
+ui!
+run
+web_part
+```
