@@ -13,6 +13,18 @@ using WasmPages.WasmCodegen: Entry
 "The `ccall` library of the functions the C module does not define: Emscripten's GLFW and GL, and `cimgui.mjs`'s."
 const WEB_C = "cimgui_web_c"
 
+"The id of the page's canvas, of the app's GLFW window, and its selector."
+const CANVAS_ID = "canvas"
+const CANVAS = "#" * CANVAS_ID
+
+const GLFW_CLIENT_API = 0x00022001
+const GLFW_OPENGL_ES_API = 0x00030002
+const GLFW_CONTEXT_VERSION_MAJOR = 0x00022002
+const GLFW_CONTEXT_VERSION_MINOR = 0x00022003
+const GLFW_SCALE_TO_MONITOR = 0x0002200C
+const GL_SCISSOR_TEST = 0x0C11
+const GL_COLOR_BUFFER_BIT = 0x00004000
+
 """
 CImGuiPack built for wasm64 from CImGuiPack_jll's Yggdrasil recipe, patched (`CImGuiPack.patch`). Made when called,
 with the JLL's library identity as the JLL set it when loading (the `ccall`s to the C module are matched against it).
@@ -23,15 +35,17 @@ cimguipack() = CLibrary(source = JLLRecipe(CImGuiPack_jll, joinpath(@__DIR__, "C
                         libraries = [lib.libcimgui, WEB_C])
 
 const DRIVER = JSPart(file = joinpath(@__DIR__, "cimgui.mjs"), suspending = true,
-                      c_functions = ["cimgui_container_width", "cimgui_container_height", "cimgui_is_apple",
-                                     "cimgui_wait_frame"])
+                      c_functions = ["cimgui_use_canvas", "cimgui_container_width", "cimgui_container_height",
+                                     "cimgui_is_apple", "cimgui_wait_frame"])
 
 function CImGui.web_part(::Type{A}; clear_color::NTuple{4, Real} = (0, 0, 0, 1), exports = Pair[]) where {A}
     Part(entries = [Entry(cimgui_main, (Type{A}, Val{map(Float32, clear_color)}); name = "cimgui_main");
                     [state_entry(A, f, argtypes) for (f, argtypes) in exports]],
+         # (exports: checked in the program's world, where the app's `init` is compiled)
+         config = (; pre_image_hooks = isempty(exports) ? Any[] : Any[() -> check_state_type(A)]),
          c_libraries = [cimguipack()], js = [DRIVER],
-         html_head = "<style>#stage{position:fixed;inset:0}#canvas{display:block;outline:none}</style>",
-         html_body = """<div id="stage"><canvas id="canvas" tabindex="0"></canvas></div>""")
+         html_head = "<style>#stage{position:fixed;inset:0}#$CANVAS_ID{display:block;outline:none}</style>",
+         html_body = """<div id="stage"><canvas id="$CANVAS_ID" tabindex="0"></canvas></div>""")
 end
 
 function state_entry(::Type{A}, f, argtypes::Tuple) where {A}
@@ -40,25 +54,41 @@ function state_entry(::Type{A}, f, argtypes::Tuple) where {A}
     Entry(with_state, (Type{A}, typeof(f), argtypes...); name = string(nameof(f)))
 end
 
-"The state of the page's app, from its `init` (one app per page: its module has one entry point `cimgui_main`)."
+"The type of the state of app `A`: of `init(A)`, as inferred."
+state_type(::Type{A}) where {A} = Base.promote_op(CImGui.init, Type{A})
+
+"`web_part`'s check at build time: the exports read the state with the type inferred, which must be concrete."
+function check_state_type(::Type{A}) where {A}
+    isconcretetype(state_type(A)) || error("web_part($A): `CImGui.init($A)` is inferred as $(state_type(A)), not a ",
+                                           "concrete type: its state cannot be read by exports")
+    nothing
+end
+
+"The page's app and its state, from its `init` (one app per page: its module has one entry point `cimgui_main`)."
+const APP = Ref{Type}()
 const STATE = Ref{Any}()
 
-"""
-The state of the page's app `A`, read as the type of `init(A)` as the module infers it: inference folds `return_type`
-to that type, in the program's world, so the read is typed statically.
-"""
-app_state(::Type{A}) where {A} = STATE[]::Core.Compiler.return_type(CImGui.init, Tuple{Type{A}})
+"The state of the page's app `A`, typed statically: inference folds `state_type(A)` in the program's world."
+function app_state(::Type{A}) where {A}
+    APP[] === A || throw(ArgumentError("web_part: the exports read the state of the page's one app"))
+    STATE[]::state_type(A)
+end
 
 "An entry point of `web_part`'s `exports`: `f(state, args...)`."
 with_state(::Type{A}, f::F, args...) where {A, F} = f(app_state(A), args...)
 
-"`cimgui_main(A)` (entry point): the GLFW window, `init(A)`, the backends, then the loop of frames; never returns."
+"""
+`cimgui_main(A)` (entry point), as `CImGui.run` natively: `init(A)`, the GLFW window on the canvas, the backends, the
+loop of frames until `ui!` returns `:imgui_exit_loop`, then the backends, the context and the window shut down.
+"""
 function cimgui_main(::Type{A}, ::Val{clear_color}) where {A, clear_color}
+    state = CImGui.init(A)
+    APP[] = A
+    STATE[] = state
+    ccall((:cimgui_use_canvas, WEB_C), Cvoid, (Ptr{UInt8}, Csize_t), CANVAS, ncodeunits(CANVAS))
     ccall((:glfwInit, WEB_C), Cint, ()) == 1 || error("glfwInit failed")
-    for (hint, value) in ((0x00022001, 0x00030002),   # GLFW_CLIENT_API: GLFW_OPENGL_ES_API
-                          (0x00022002, 3),            # GLFW_CONTEXT_VERSION_MAJOR
-                          (0x00022003, 0),            # GLFW_CONTEXT_VERSION_MINOR
-                          (0x0002200C, 1))            # GLFW_SCALE_TO_MONITOR
+    for (hint, value) in ((GLFW_CLIENT_API, GLFW_OPENGL_ES_API), (GLFW_CONTEXT_VERSION_MAJOR, 3),
+                          (GLFW_CONTEXT_VERSION_MINOR, 0), (GLFW_SCALE_TO_MONITOR, 1))
         ccall((:glfwWindowHint, WEB_C), Cvoid, (Cint, Cint), hint, value)
     end
     size = container_size()
@@ -66,12 +96,12 @@ function cimgui_main(::Type{A}, ::Val{clear_color}) where {A, clear_color}
                    size[1], size[2], "", C_NULL, C_NULL)
     window == C_NULL && error("glfwCreateWindow failed")
     ccall((:glfwMakeContextCurrent, WEB_C), Cvoid, (Ptr{lib.GLFWwindow},), window)
-    state = CImGui.init(A)
-    STATE[] = state
     lib.ImGui_ImplGlfw_InitForOpenGL(window, true) || error("ImGui_ImplGlfw_InitForOpenGL failed")
     # Emscripten only, so not in the bindings: ImGui's own wheel events of the canvas (Emscripten's GLFW's are
-    # inaccurate). ImGui keeps the selector: a literal, which stays in the module's image.
-    ccall((:ImGui_ImplGlfw_InstallEmscriptenCallbacks, lib.libcimgui), Cvoid, (Ptr{lib.GLFWwindow}, Cstring), window, "#canvas")
+    # inaccurate). ImGui keeps the selector until its shutdown: in C memory (a string argument is a copy for the call).
+    selector = c_string(CANVAS)
+    ccall((:ImGui_ImplGlfw_InstallEmscriptenCallbacks, lib.libcimgui), Cvoid, (Ptr{lib.GLFWwindow}, Ptr{UInt8}), window,
+          selector)
     # ImGui detects Apple platforms only with the contrib GLFW port: Cmd for Ctrl there
     CImGui.GetIO().ConfigMacOSXBehaviors = ccall((:cimgui_is_apple, WEB_C), Cint, ()) != 0
     lib.ImGui_ImplOpenGL3_Init("#version 300 es") || error("ImGui_ImplOpenGL3_Init failed")
@@ -87,8 +117,24 @@ function cimgui_main(::Type{A}, ::Val{clear_color}) where {A, clear_color}
             ccall((:glfwSetWindowSize, WEB_C), Cvoid, (Ptr{lib.GLFWwindow}, Cint, Cint), window, new_size[1], new_size[2])
             size = new_size
         end
-        CImGui.render_frame(() -> CImGui.ui!(A, state), () -> clear_framebuffer(window, clear_color))
+        CImGui.render_frame(() -> CImGui.ui!(A, state), () -> clear_framebuffer(window, clear_color)) === :imgui_exit_loop &&
+            break
     end
+    lib.ImGui_ImplOpenGL3_Shutdown()
+    lib.ImGui_ImplGlfw_Shutdown()
+    Libc.free(selector)
+    CImGui.DestroyContext(CImGui.GetCurrentContext())
+    ccall((:glfwDestroyWindow, WEB_C), Cvoid, (Ptr{lib.GLFWwindow},), window)
+    nothing
+end
+
+"`s` as a C string in C memory (`Libc.malloc`), for the caller to free."
+function c_string(s::String)
+    p = Ptr{UInt8}(Libc.malloc(ncodeunits(s) + 1))
+    p == C_NULL && throw(OutOfMemoryError())
+    foreach(((i, b),) -> unsafe_store!(p, b, i), enumerate(codeunits(s)))
+    unsafe_store!(p, 0x00, ncodeunits(s) + 1)
+    p
 end
 
 container_size() = (ccall((:cimgui_container_width, WEB_C), Cint, ()), ccall((:cimgui_container_height, WEB_C), Cint, ()))
@@ -96,10 +142,10 @@ container_size() = (ccall((:cimgui_container_width, WEB_C), Cint, ()), ccall((:c
 function clear_framebuffer(window::Ptr{lib.GLFWwindow}, (r, g, b, a)::NTuple{4, Float32})
     w, h = Ref{Cint}(0), Ref{Cint}(0)
     ccall((:glfwGetFramebufferSize, WEB_C), Cvoid, (Ptr{lib.GLFWwindow}, Ref{Cint}, Ref{Cint}), window, w, h)
-    ccall((:glDisable, WEB_C), Cvoid, (Cuint,), 0x0C11)   # GL_SCISSOR_TEST
+    ccall((:glDisable, WEB_C), Cvoid, (Cuint,), GL_SCISSOR_TEST)
     ccall((:glViewport, WEB_C), Cvoid, (Cint, Cint, Cint, Cint), 0, 0, w[], h[])
     ccall((:glClearColor, WEB_C), Cvoid, (Cfloat, Cfloat, Cfloat, Cfloat), r, g, b, a)
-    ccall((:glClear, WEB_C), Cvoid, (Cuint,), 0x00004000)   # GL_COLOR_BUFFER_BIT
+    ccall((:glClear, WEB_C), Cvoid, (Cuint,), GL_COLOR_BUFFER_BIT)
 end
 
 end

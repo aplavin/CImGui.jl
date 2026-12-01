@@ -68,6 +68,43 @@ include("symbols.jl")
     @test all(isapprox.(float.((red(background), green(background), blue(background))), (0.2, 0.3, 0.4); atol = 1 / 255))
 end
 
+# an app that ends after 5 frames
+module StoppingApp
+import CImGui as ig
+struct App end
+mutable struct Frames
+    n::Int32
+end
+ig.init(::Type{App}) = (ig.CreateContext(); ig.GetIO().IniFilename = C_NULL; Frames(0))
+ig.ui!(::Type{App}, f::Frames) = (f.n += 1) == 5 ? :imgui_exit_loop : nothing
+frames(f::Frames) = f.n
+end
+
+# an app whose state is not inferred concretely
+module UnionStateApp
+import CImGui as ig
+struct App end
+ig.init(::Type{App}) = (ig.CreateContext(); rand(Bool) ? Int32(1) : 1.0)
+ig.ui!(::Type{App}, _) = nothing
+value(x) = Float64(x)
+end
+
+@testset "app whose ui! ends its loop, in Chromium" begin
+    out = mktempdir()
+    WasmPages.build(out, WasmModule("main", CImGui.web_part(StoppingApp.App; exports = [StoppingApp.frames => ()]));
+                    title = "Stopping")
+    (; value, logs) = scenario("check.mjs", out, """await new Promise((r) => { const f = () => wasmPages.error ? r(0) :
+        setTimeout(f, 20); f(); }), { error: wasmPages.error, frames: await wasmPages.modules.main.exports.frames() }""")
+    # its state after the loop ended
+    @test value == Dict("error" => "The app stopped: its loop ended", "frames" => 5)
+    @test isempty(filter(l -> startswith(l, "[exception]"), logs))
+end
+
+@testset "exports of an app whose state is not inferred concretely: an error building the page" begin
+    @test_throws "is inferred as Union{Float64, Int32}, not a concrete type" WasmPages.build(
+        mktempdir(), WasmModule("main", CImGui.web_part(UnionStateApp.App; exports = [UnionStateApp.value => ()])); title = "x")
+end
+
 @testset "app connected to an Isolates service, in Chromium" begin
     out = mktempdir()
     WasmPages.build(out, WasmModule("main", CImGui.web_part(CounterApp.App; exports = CounterApp.EXPORTS),

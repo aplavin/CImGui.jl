@@ -13,8 +13,8 @@ function init end
     ui!(::Type{A}, state)
 
 Defined by an app `A`: one frame of the app's windows, called between `NewFrame()` and `Render()` with the state
-[`init`](@ref) returned. Natively, returning `:imgui_exit_loop` ends [`run`](@ref); in the browser the loop never ends
-and the value is ignored.
+[`init`](@ref) returned. Returning `:imgui_exit_loop` ends the loop: natively [`run`](@ref) returns, in the browser
+([`web_part`](@ref)) the page says the app stopped.
 """
 function ui! end
 
@@ -57,14 +57,17 @@ end
     web_part(::Type{A}; clear_color = (0, 0, 0, 1), exports = []) -> WasmPages.Part
 
 The part of a WasmPages module that runs app `A` in the browser as [`run`](@ref) does natively: a canvas filling the
-page, the C library CImGuiPack built for wasm64, and one entry point, `cimgui_main`, which creates the GLFW window on
-the canvas, calls `init(A)` and runs the loop of frames, suspended until each animation frame (WebAssembly JavaScript
-Promise Integration: Chrome 137, Firefox 153, Safari 27 or later; elsewhere the page says it cannot start).
-`clear_color`: the colour behind the app's windows.
+page, the C library CImGuiPack built for wasm64, and one entry point, `cimgui_main`, which calls `init(A)`, creates
+the GLFW window on the canvas and runs the loop of frames, suspended until each animation frame (WebAssembly
+JavaScript Promise Integration: Chrome 137, Firefox 153, Safari 27 or later; elsewhere the page says it cannot start),
+until `ui!` returns `:imgui_exit_loop`. `clear_color`: the colour behind the app's windows. One app per page. The
+page's `wasmPages.frames`: the number of animation frames the loop waited for.
 
 `exports`: `f => argtypes` pairs, each an entry point named `nameof(f)` that returns `f(state, args...)` (`args` of the
 types `argtypes`) with the app's state, for the page's own code and tests to read or change the app between frames.
-Each `f` is a function without captured values. Like every export of the module, they return promises.
+Each `f` is a function without captured values. Like every export of the module, they return promises. The state is
+read with the type `Base.promote_op(CImGui.init, Type{A})` as the module infers it, which must be concrete: else
+building the page fails.
 
 Implemented by the WasmPages extension.
 """
