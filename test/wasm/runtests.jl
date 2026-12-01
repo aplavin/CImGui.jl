@@ -20,7 +20,7 @@ scenario(script, root, args...) =
     @test EXT isa Module
     part = CImGui.web_part(App; exports = TestApp.EXPORTS)
     @test [e.name for e in part.entries] == ["cimgui_main", "test_clicks", "test_text", "test_scroll", "test_point", "test_plot"]
-    @test only(part.c_libraries).jll === CImGui.lib.CImGuiPack_jll
+    @test only(part.c_libraries).source.jll === CImGui.lib.CImGuiPack_jll
     @test basename(only(part.js).file) == "cimgui.mjs"
     @test only(part.js).suspending
     @test WasmPages.recipe_source(CImGui.lib.CImGuiPack_jll) ==
@@ -41,7 +41,7 @@ include("symbols.jl")
                                      Part(entries = [Entry(TestApp.test_display, (Int32,))]));
                     title = "CImGui test")
     @test sort(readdir(out)) == ["cimgui.mjs", "index.html", "julia.mjs", "main.c.mjs", "main.c.wasm", "main.json",
-                                 "main.wasm", "wasm_pages.mjs"]
+                                 "main.wasm", "wasm_pages.mjs", "wasm_pages_worker.mjs"]
     @test JSON.parse(read(joinpath(out, "main.json"), String))["jspi"] === true
 
     screenshot = joinpath(mktempdir(), "page.png")

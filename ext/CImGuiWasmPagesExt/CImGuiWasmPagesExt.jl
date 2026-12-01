@@ -7,7 +7,7 @@ module CImGuiWasmPagesExt
 import CImGui
 import CImGui.lib as lib
 import CImGuiPack_jll
-using WasmPages: Part, CLibrary, JSPart
+using WasmPages: Part, CLibrary, JLLRecipe, JSPart
 using WasmPages.WasmCodegen: Entry
 
 "The `ccall` library of the functions the C module does not define: Emscripten's GLFW and GL, and `cimgui.mjs`'s."
@@ -17,7 +17,7 @@ const WEB_C = "cimgui_web_c"
 CImGuiPack built for wasm64 from CImGuiPack_jll's Yggdrasil recipe, patched (`CImGuiPack.patch`). Made when called,
 with the JLL's library identity as the JLL set it when loading (the `ccall`s to the C module are matched against it).
 """
-cimguipack() = CLibrary(jll = CImGuiPack_jll, patch = joinpath(@__DIR__, "CImGuiPack.patch"),
+cimguipack() = CLibrary(source = JLLRecipe(CImGuiPack_jll, joinpath(@__DIR__, "CImGuiPack.patch")),
                         archives = ["lib/libcimgui.a"],
                         ldflags = ["-sUSE_GLFW=3", "-sUSE_FREETYPE=1", "-sMIN_WEBGL_VERSION=2", "-sMAX_WEBGL_VERSION=2"],
                         libraries = [lib.libcimgui, WEB_C])
