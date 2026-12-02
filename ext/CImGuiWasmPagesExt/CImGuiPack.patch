@@ -16,8 +16,8 @@ index aa222c1..91ea82e 100644
      GitSource("https://github.com/JuliaImGui/cimgui-pack.git",
 -              "bd33c9196416b63e216438d611a1ff567cb9f77a")
 +              "bd33c9196416b63e216438d611a1ff567cb9f77a"),
-+    # wasm: a static library, and no imgui_test_engine, which needs threads; ImGui_ImplOpenGL3_SetRestoreState (ocornut/imgui#6085), as WebGL's state
-+    # queries wait for the GPU
++    # wasm: a static library, and no imgui_test_engine, which needs threads
++    # ImGui_ImplOpenGL3_SetRestoreState (ocornut/imgui#6085), as WebGL's state queries wait for the GPU
 +    DirectorySource("./bundled"),
  ]
  
