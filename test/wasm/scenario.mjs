@@ -3,17 +3,16 @@
 // with the console log.
 import { pathToFileURL } from 'node:url';
 const [harness, root, screenshot] = process.argv.slice(2);
-const { openPage } = await import(pathToFileURL(harness));
-const s = await openPage({ root, width: 1000, height: 700 });
-const x = (call) => s.eval(`wasmPages.modules.main.exports.${call}`);
-const point = async (k) => [await x(`test_point(${k}, 1)`), await x(`test_point(${k}, 2)`)];
-const display = async () => [await x('test_display(1)'), await x('test_display(2)')];
-const click = async ([px, py]) => {
-  await s.move(px, py); await s.frames(2);
-  await s.down(); await s.frames(2);
-  await s.up(); await s.frames(2);
-};
-try {
+const { printFromPage } = await import(pathToFileURL(harness));
+await printFromPage({ root, width: 1000, height: 700 }, async (s) => {
+  const x = (call) => s.eval(`wasmPages.modules.main.exports.${call}`);
+  const point = async (k) => [await x(`test_point(${k}, 1)`), await x(`test_point(${k}, 2)`)];
+  const display = async () => [await x('test_display(1)'), await x('test_display(2)')];
+  const click = async ([px, py]) => {
+    await s.move(px, py); await s.frames(2);
+    await s.down(); await s.frames(2);
+    await s.up(); await s.frames(2);
+  };
   const r = { ready: await s.eval('wasmPages.ready'), error: await s.eval('wasmPages.error') };
   const f0 = await s.eval('wasmPages.frames');
   await s.frames(10);
@@ -48,7 +47,5 @@ try {
   await s.frames(4);
   r.resized = await display();
   r.error = await s.eval('wasmPages.error');
-  console.log(JSON.stringify({ value: r, logs: s.logs }));
-} finally {
-  await s.close();
-}
+  return { value: r };
+});

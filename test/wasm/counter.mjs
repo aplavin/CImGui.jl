@@ -2,18 +2,17 @@
 // "Add 1"; prints JSON of the totals the app shows and the console log.
 import { pathToFileURL } from 'node:url';
 const [harness, root] = process.argv.slice(2);
-const { openPage } = await import(pathToFileURL(harness));
-const s = await openPage({ root, width: 800, height: 600 });
-const x = (call) => s.eval(`wasmPages.modules.main.exports.${call}`);
-// frames until the total is `n`: whether it got there
-const until = async (n) => {
-  for (let i = 0; i < 600; i++) {
-    if ((await x('test_total()')) === n) return true;
-    await s.frames(1);
-  }
-  return false;
-};
-try {
+const { printFromPage } = await import(pathToFileURL(harness));
+await printFromPage({ root, width: 800, height: 600 }, async (s) => {
+  const x = (call) => s.eval(`wasmPages.modules.main.exports.${call}`);
+  // frames until the total is `n`: whether it got there
+  const until = async (n) => {
+    for (let i = 0; i < 600; i++) {
+      if ((await x('test_total()')) === n) return true;
+      await s.frames(1);
+    }
+    return false;
+  };
   const r = { ready: await s.eval('wasmPages.ready'), error: await s.eval('wasmPages.error') };
   r.reached = [await until(200)];
   const button = [await x('test_button(1)'), await x('test_button(2)')];
@@ -26,7 +25,5 @@ try {
   r.total = await x('test_total()');
   r.clicks = await x('test_clicks()');
   r.error = await s.eval('wasmPages.error');
-  console.log(JSON.stringify({ value: r, logs: s.logs }));
-} finally {
-  await s.close();
-}
+  return { value: r };
+});
