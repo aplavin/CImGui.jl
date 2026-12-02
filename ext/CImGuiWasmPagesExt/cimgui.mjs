@@ -35,6 +35,7 @@ export async function run(ctx) {
   // the app's loop: its end (`ui!` returned :imgui_exit_loop) or a failure (in `init` too) stops the page
   const loop = ctx.exports.cimgui_main();
   loop.then(() => ctx.fail('The app stopped', 'its loop ended'), (e) => ctx.fail('The app failed', e));
-  await Promise.race([started, loop]);
-  canvas.focus();
+  // (an end or failure before the first frame is reported above: no canvas to focus)
+  const waiting = await Promise.race([started.then(() => true), loop.then(() => false, () => false)]);
+  if (waiting) canvas.focus();
 }
